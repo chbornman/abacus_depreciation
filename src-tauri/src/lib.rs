@@ -1,8 +1,11 @@
 mod commands;
+mod date;
 mod db;
 mod depreciation;
 mod excel;
 mod models;
+mod report;
+mod repository;
 mod validation;
 
 use db::Database;
@@ -32,8 +35,17 @@ pub fn run() {
             commands::update_asset,
             commands::delete_asset,
             commands::dispose_asset,
+            commands::reactivate_asset,
             // Reports
             commands::get_annual_summary,
+            commands::get_rollforward,
+            // Settings
+            commands::get_settings,
+            commands::set_settings,
+            // Data management
+            commands::get_database_path,
+            commands::backup_database,
+            commands::restore_database,
             // Excel
             excel::import_assets_from_excel,
             excel::export_template,
