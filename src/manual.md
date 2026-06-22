@@ -1,6 +1,6 @@
 # Abacus Depreciation Manual
 
-Welcome to Abacus, a desktop application for tracking fixed asset depreciation using straight-line depreciation calculations.
+Welcome to Abacus, a desktop app for tracking **straight-line book depreciation** of your fixed assets. It produces the kind of depreciation your accountant uses for financial statements and IRS Form 990 — not business income-tax (MACRS) depreciation.
 
 ---
 
@@ -8,22 +8,18 @@ Welcome to Abacus, a desktop application for tracking fixed asset depreciation u
 
 ### Adding Your First Asset
 
-1. Click the **Add Asset** button in the sidebar
+1. Click **Add Asset** in the sidebar.
 2. Fill in the required fields:
-   - **Asset Name** - A descriptive name for the asset
-   - **Date Placed in Service** - When the asset was put into use
-   - **Cost** - The original purchase price
-   - **Useful Life (Years)** - Expected lifespan for depreciation
-
+   - **Asset Name** — a descriptive name
+   - **Date Placed in Service** — when it was put into use
+   - **Cost** — what you paid (or fair value, if donated)
+   - **Useful Life (Years)** — how long you expect to use it
 3. Optionally add:
-   - **Category** - Group similar assets together
-   - **Salvage Value** - Expected value at end of useful life
-   - **Property Class** - IRS classification (3-year, 5-year, etc.)
+   - **Category** — group similar assets
+   - **Salvage Value** — estimated value at end of life (often $0)
+   - **Donated / In-Kind** — tick this if the item was contributed (recorded at fair value)
    - **Description** and **Notes**
-
-4. Click **Add Asset** to save
-
-The depreciation schedule is automatically calculated and stored.
+4. Click **Add Asset**. The depreciation schedule is calculated and stored automatically.
 
 ---
 
@@ -31,55 +27,33 @@ The depreciation schedule is automatically calculated and stored.
 
 ### Straight-Line Method
 
-Abacus uses the straight-line depreciation method, which spreads the cost evenly over the asset's useful life.
+Abacus spreads an asset's cost (less salvage value) evenly over its useful life:
 
-**Formula:**
 ```
-Annual Depreciation = (Cost - Salvage Value) / Useful Life
+Annual Depreciation = (Cost − Salvage Value) / Useful Life
 ```
 
-**Example:**
-- Cost: $10,000
-- Salvage Value: $1,000
-- Useful Life: 5 years
-- Annual Depreciation: ($10,000 - $1,000) / 5 = **$1,800/year**
+**Example**
+- Cost: $10,000 · Salvage: $1,000 · Life: 5 years
+- Annual depreciation: ($10,000 − $1,000) / 5 = **$1,800/year**
+
+### The convention Abacus uses
+
+A **full year** of depreciation is recorded in the year an asset is **placed in service**, and **none** in the year it is **disposed**. So buying in June still records a full year that first year, and the year you sell it records no depreciation. This keeps the totals reconciling and is a standard simplification for a small set of assets. It is applied the same way to every asset.
 
 ### Depreciation Schedule
 
-Each asset has a depreciation schedule showing:
-- **Beginning Book Value** - Asset value at start of year
-- **Depreciation Expense** - Amount depreciated that year
-- **Accumulated Depreciation** - Total depreciation to date
-- **Ending Book Value** - Asset value at end of year
+Each asset shows a year-by-year schedule:
+- **Beginning Book Value** — value at the start of the year
+- **Depreciation Expense** — amount expensed that year
+- **Accumulated Depreciation** — total expensed to date
+- **Ending Book Value** — value at the end of the year
 
 ---
 
 ## Categories
 
-Categories help organize assets and can set default values for new assets.
-
-### Managing Categories
-
-1. Go to **Settings**
-2. Find the **Categories** section
-3. Click **Add Category**
-
-Each category can have:
-- **Default Useful Life** - Automatically fills in when selecting the category
-- **Default Property Class** - IRS classification for tax purposes
-
-### Property Classes
-
-Common IRS property classes:
-| Class | Examples |
-|-------|----------|
-| 3-year | Tractor units, racehorses |
-| 5-year | Computers, office equipment, vehicles |
-| 7-year | Office furniture, fixtures |
-| 10-year | Water transportation equipment |
-| 15-year | Land improvements, roads |
-| 27.5-year | Residential rental property |
-| 39-year | Nonresidential real property |
+Categories help organize assets and can suggest a default useful life. Manage them under **Settings → Categories**: add, rename, set a default life, or delete (you'll be asked to move any assets first).
 
 ---
 
@@ -87,20 +61,31 @@ Common IRS property classes:
 
 When you sell, scrap, or retire an asset:
 
-1. Open the asset details
-2. Click **Edit**
-3. Change **Status** from "Active" to "Disposed"
-4. Enter the **Disposal Date**
-5. Optionally enter the **Sale/Disposal Value**
-6. Click **Save Changes**
+1. Open the asset's detail page.
+2. Click **Mark as Disposed**.
+3. Enter the **Disposal Date** and, optionally, the **Sale/Disposal Value**.
+4. The dialog shows the **book value at disposal** and the resulting **gain or loss** as you type.
+5. Click **Mark as Disposed**.
+
+Disposed assets stop depreciating and are excluded from your active totals, but stay on the books for your records. To undo a disposal, open the asset and click **Reactivate**.
 
 ### Gain or Loss on Disposal
 
-If you enter a sale value, Abacus calculates the gain or loss:
-- **Gain**: Sale price > Book value at disposal
-- **Loss**: Sale price < Book value at disposal
+- **Gain**: sale price is greater than book value at disposal
+- **Loss**: sale price is less than book value at disposal
 
-This is important for tax reporting.
+Gain/loss appears on the asset's detail page and in the Excel export.
+
+---
+
+## Reports
+
+Open **Reports** and pick a **fiscal year** at the top right.
+
+- **Fixed-Asset Roll-Forward** — for the chosen year, by category: beginning net book value, additions, depreciation, disposals, and ending net book value, plus cost / accumulated depreciation / net book value columns (these map to **Form 990 Part X, lines 10a / 10b / 10c**). This is the page to hand your accountant.
+- **Depreciation by Year** — total depreciation expense per year.
+
+Click **Export to Excel** to save all of this (plus per-asset schedules) as a spreadsheet, or **Download Template** to get a blank import file.
 
 ---
 
@@ -108,56 +93,35 @@ This is important for tax reporting.
 
 ### Importing from Excel
 
-1. Click **Import Excel** in the sidebar
-2. Select your `.xlsx` or `.xls` file
-3. Review the import results
+1. Click **Import Excel** in the sidebar and choose your `.xlsx` file.
+2. Review the results — any rows with problems are listed and skipped.
 
-**Required columns:**
-- Asset Name
-- Date Placed in Service
-- Cost
-- Useful Life (Years)
+**Required columns:** Asset Name · Date Placed in Service · Cost · Useful Life (Years)
+**Optional columns:** Description · Category · Salvage Value · Donated (Yes/No) · Notes
 
-**Optional columns:**
-- Description
-- Category
-- Salvage Value
-- Property Class
-- Notes
-
-### Export Template
-
-Click **Download Template** to get a blank Excel file with the correct column headers.
-
-### Export Report
-
-From the **Reports** view, click **Export Report** to generate an Excel file with:
-- All assets and their details
-- Complete depreciation schedules
-- Annual summary totals
+Use **Download Template** for a correctly-formatted starting file.
 
 ---
 
-## Dashboard
+## Backing Up Your Data
 
-The dashboard shows at-a-glance metrics:
-- **Total Assets** - Number of active assets
-- **Total Cost** - Combined original cost
-- **Current Book Value** - Today's total value
-- **Current Year Depreciation** - This year's expense
+Your records live in a single file on this computer. Under **Settings → Data & Backup**:
 
-The chart shows depreciation by year, helping you plan for future expenses.
+- **Back Up Now** — save a complete copy you can keep on a USB drive or in a cloud folder.
+- **Restore from Backup** — replace your current data with a backup (a safety copy of the current data is made first).
+- **Show Data Folder** — open the folder where the database lives.
+
+Excel exports are reports, not backups — use **Back Up Now** to protect your data.
 
 ---
 
-## Tips
+## Settings
 
-- **Keyboard shortcuts**: Use `Ctrl/Cmd +` and `Ctrl/Cmd -` to zoom in/out
-- **Theme**: Toggle between light and dark mode in the sidebar
-- **Backup**: Your data is stored locally. Consider exporting reports periodically as backups.
+- **Capitalization threshold** — set a dollar amount; when you enter an asset that costs less, Abacus reminds you that small purchases are usually expensed rather than depreciated. Set it to $0 to turn the reminder off.
+- **Display** — adjust interface scale (`Ctrl/Cmd +` / `-` / `0`) and choose a light, dark, or system theme.
 
 ---
 
 ## Need Help?
 
-If you encounter issues or have questions, check the project repository for updates and support options.
+Check the project repository for updates and support options.

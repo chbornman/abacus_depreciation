@@ -4,27 +4,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Abacus Depreciation is a Tauri v2 desktop application for tracking fixed asset depreciation using straight-line depreciation calculations. It has a React/TypeScript frontend and a Rust backend with SQLite storage.
+Abacus Depreciation is a Tauri v2 desktop application for tracking fixed asset depreciation using straight-line depreciation calculations. It has a React/TypeScript frontend and a Rust backend with SQLite storage. It targets **GAAP book depreciation** for a small nonprofit/business (the kind reported on financial statements and Form 990), not business income-tax / MACRS depreciation.
+
+The JS package manager is **bun** (`bun.lock`); money is stored as **integer cents** (`Money` type in `models.rs`).
 
 ## Commands
 
 ### Development
 ```bash
-npm run tauri dev          # Run the full Tauri app in dev mode (frontend + backend)
-npm run dev                # Run only the Vite dev server (frontend only)
+bun run tauri dev          # Run the full Tauri app in dev mode (frontend + backend)
+bun run dev                # Run only the Vite dev server (frontend only)
 ```
 
 ### Build
 ```bash
-npm run tauri build        # Build production release
-npm run build              # Build frontend only (tsc && vite build)
+bun run tauri build        # Build production release
+bun run build              # Build frontend only (tsc && vite build)
+bun test                   # Run frontend (validation) tests
 ```
 
 ### Rust Backend
 ```bash
 cd src-tauri
 cargo build                # Build Rust backend
-cargo test                 # Run Rust tests (includes depreciation calculation tests)
+cargo test                 # Rust tests (depreciation, validation, DB round-trip, roll-forward)
 cargo clippy               # Lint Rust code
 ```
 
@@ -38,11 +41,14 @@ cargo clippy               # Lint Rust code
 
 ### Backend (Rust/Tauri)
 - **`src-tauri/src/lib.rs`**: Application entry point, registers all Tauri commands
-- **`src-tauri/src/db.rs`**: SQLite database wrapper using rusqlite, schema initialization
-- **`src-tauri/src/models.rs`**: Data structures shared between modules (Asset, Category, DepreciationEntry, etc.)
-- **`src-tauri/src/depreciation.rs`**: Straight-line depreciation calculation logic
-- **`src-tauri/src/commands.rs`**: Tauri command handlers for CRUD operations
+- **`src-tauri/src/db.rs`**: SQLite wrapper, schema, and the migration framework (`migrate()`)
+- **`src-tauri/src/models.rs`**: Shared data structures incl. the integer-cents `Money` type
+- **`src-tauri/src/depreciation.rs`**: Straight-line schedule + book-value/gain-loss logic (honors disposal)
+- **`src-tauri/src/report.rs`**: Pure fixed-asset roll-forward computation (Form 990 Part X shape)
+- **`src-tauri/src/repository.rs`**: Schedule persistence (`save_schedule`/`load_schedule`)
+- **`src-tauri/src/commands.rs`**: Tauri command handlers (CRUD, settings, backup/restore, roll-forward)
 - **`src-tauri/src/excel.rs`**: Excel import/export using calamine (read) and rust_xlsxwriter (write)
+- **`src-tauri/src/validation.rs`**: Asset/category/import/disposal validation
 
 ### Data Flow
 1. Frontend calls `invoke("command_name", { params })`
@@ -52,8 +58,10 @@ cargo clippy               # Lint Rust code
 
 ### Database
 - SQLite database stored in platform-specific app data directory (`directories::ProjectDirs`)
-- Tables: `categories`, `assets`, `depreciation_schedule`
-- Schedules are regenerated whenever asset cost/life/salvage values change
+- Money columns are INTEGER cents; tables: `categories`, `assets`, `depreciation_schedule`, `settings`
+- Schema version tracked via `PRAGMA user_version`; migrations run inside a transaction in `db::migrate`
+- Schedules are regenerated (inside a transaction) whenever asset cost/life/salvage/disposal change
+- Disposal convention: full year of depreciation in the service year, **zero** in the disposal year
 
 ### Excel Import Format
-Expected columns: Asset Name, Description, Category, Date Placed in Service, Cost, Salvage Value, Useful Life (Years), Property Class, Notes
+Expected columns: Asset Name, Description, Category, Date Placed in Service, Cost, Salvage Value, Useful Life (Years), Donated (Yes/No), Notes
