@@ -26,17 +26,6 @@ import {
 import { validateCategory } from "@/lib/validation";
 import { CategoryWithCount, Category } from "@/types";
 
-const propertyClasses = [
-  { value: "3", label: "3-year" },
-  { value: "5", label: "5-year" },
-  { value: "7", label: "7-year" },
-  { value: "10", label: "10-year" },
-  { value: "15", label: "15-year" },
-  { value: "20", label: "20-year" },
-  { value: "27.5", label: "27.5-year" },
-  { value: "39", label: "39-year" },
-];
-
 interface CategoryManagementProps {
   onCategoriesChange?: () => void;
 }
@@ -52,11 +41,9 @@ export function CategoryManagement({ onCategoriesChange }: CategoryManagementPro
   const [formData, setFormData] = useState<{
     name: string;
     default_useful_life: number | undefined;
-    default_property_class: string;
   }>({
     name: "",
     default_useful_life: undefined,
-    default_property_class: "",
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -90,7 +77,6 @@ export function CategoryManagement({ onCategoriesChange }: CategoryManagementPro
     setFormData({
       name: "",
       default_useful_life: undefined,
-      default_property_class: "",
     });
     setFormErrors({});
     setDialogOpen(true);
@@ -101,7 +87,6 @@ export function CategoryManagement({ onCategoriesChange }: CategoryManagementPro
     setFormData({
       name: category.name,
       default_useful_life: category.default_useful_life,
-      default_property_class: category.default_property_class ?? "",
     });
     setFormErrors({});
     setDialogOpen(true);
@@ -119,7 +104,6 @@ export function CategoryManagement({ onCategoriesChange }: CategoryManagementPro
       id: editingCategory?.id,
       name: formData.name.trim(),
       default_useful_life: formData.default_useful_life,
-      default_property_class: formData.default_property_class.trim() || undefined,
     };
 
     const result = validateCategory(category);
@@ -247,17 +231,10 @@ export function CategoryManagement({ onCategoriesChange }: CategoryManagementPro
                   <div>
                     <div className="font-medium">{category.name}</div>
                     <div className="text-sm text-muted-foreground">
-                      {category.default_useful_life && (
-                        <span>{category.default_useful_life} years</span>
-                      )}
-                      {category.default_useful_life && category.default_property_class && (
-                        <span className="mx-1">·</span>
-                      )}
-                      {category.default_property_class && (
-                        <span>{category.default_property_class}</span>
-                      )}
-                      {!category.default_useful_life && !category.default_property_class && (
-                        <span className="italic">No defaults set</span>
+                      {category.default_useful_life ? (
+                        <span>Default life: {category.default_useful_life} years</span>
+                      ) : (
+                        <span className="italic">No default set</span>
                       )}
                     </div>
                   </div>
@@ -330,31 +307,6 @@ export function CategoryManagement({ onCategoriesChange }: CategoryManagementPro
                 <FieldError error={formErrors.default_useful_life} />
                 <p className="text-xs text-muted-foreground">
                   Suggested useful life for assets in this category
-                </p>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="property_class">Default Property Class</Label>
-                <Select
-                  value={formData.default_property_class || "none"}
-                  onValueChange={(value) =>
-                    handleFieldChange("default_property_class", value === "none" ? "" : value)
-                  }
-                >
-                  <SelectTrigger className={inputErrorClass("default_property_class")}>
-                    <SelectValue placeholder="Select property class" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">None</SelectItem>
-                    {propertyClasses.map((cls) => (
-                      <SelectItem key={cls.value} value={cls.value}>
-                        {cls.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldError error={formErrors.default_property_class} />
-                <p className="text-xs text-muted-foreground">
-                  IRS property classification for depreciation
                 </p>
               </div>
             </div>

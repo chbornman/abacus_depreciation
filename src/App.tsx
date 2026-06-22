@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 
 import { Sidebar } from "@/components/Sidebar";
 import { Toast } from "@/components/ui/toast";
@@ -23,6 +24,8 @@ import type {
   ImportResult,
   AnnualSummary,
   AssetFilters,
+  AppSettings,
+  RollForwardReport,
 } from "@/types";
 import { defaultAssetFilters } from "@/types";
 
@@ -51,6 +54,13 @@ function App() {
   const [success, setSuccess] = useState<string | null>(null);
   const [assetFilters, setAssetFilters] = useState<AssetFilters>(defaultAssetFilters);
 
+  const [appSettings, setAppSettings] = useState<AppSettings>({ capitalization_threshold: 0 });
+  const [dbPath, setDbPath] = useState<string>("");
+  const [rollForward, setRollForward] = useState<RollForwardReport | null>(null);
+
+  const currentYear = new Date().getFullYear();
+  const [reportYear, setReportYear] = useState<number>(currentYear);
+
   // UI Scale state - load from localStorage
   const [scale, setScale] = useState<number>(() => {
     const saved = localStorage.getItem(STORAGE_KEY_SCALE);
@@ -63,13 +73,10 @@ function App() {
     return (saved as Theme) || "system";
   });
 
-  const currentYear = new Date().getFullYear();
-
   // Persist scale to localStorage and apply to document root
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY_SCALE, scale.toString());
-    // Apply zoom to the root element for proper scaling
-    document.documentElement.style.setProperty('--app-scale', scale.toString());
+    document.documentElement.style.setProperty("--app-scale", scale.toString());
   }, [scale]);
 
   // Apply theme to document and persist to localStorage
@@ -77,17 +84,12 @@ function App() {
     localStorage.setItem(STORAGE_KEY_THEME, theme);
 
     const applyTheme = (isDark: boolean) => {
-      if (isDark) {
-        document.documentElement.classList.add("dark");
-      } else {
-        document.documentElement.classList.remove("dark");
-      }
+      document.documentElement.classList.toggle("dark", isDark);
     };
 
     if (theme === "system") {
       const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
       applyTheme(mediaQuery.matches);
-
       const handler = (e: MediaQueryListEvent) => applyTheme(e.matches);
       mediaQuery.addEventListener("change", handler);
       return () => mediaQuery.removeEventListener("change", handler);
@@ -112,14 +114,22 @@ function App() {
         }
       }
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
   useEffect(() => {
     loadData();
+    invoke<AppSettings>("get_settings").then(setAppSettings).catch(() => {});
+    invoke<string>("get_database_path").then(setDbPath).catch(() => {});
   }, []);
+
+  // Refresh the roll-forward whenever the chosen fiscal year changes.
+  useEffect(() => {
+    invoke<RollForwardReport>("get_rollforward", { year: reportYear })
+      .then(setRollForward)
+      .catch((e) => setError(String(e)));
+  }, [reportYear, assets]);
 
   const loadData = async () => {
     try {
@@ -138,17 +148,20 @@ function App() {
     }
   };
 
+  const availableYears = (() => {
+    const years = new Set<number>(annualSummary.map((s) => s.year));
+    years.add(currentYear);
+    years.add(reportYear);
+    return Array.from(years).sort((a, b) => b - a);
+  })();
+
   const handleImport = async () => {
     try {
-      const file = await open({
-        filters: [{ name: "Excel", extensions: ["xlsx", "xls"] }],
-      });
+      const file = await open({ filters: [{ name: "Excel", extensions: ["xlsx", "xls"] }] });
       if (file) {
-        const result = await invoke<ImportResult>("import_assets_from_excel", {
-          filePath: file,
-        });
+        const result = await invoke<ImportResult>("import_assets_from_excel", { filePath: file });
         if (result.errors.length > 0) {
-          setError(`Imported ${result.imported} assets. Errors: ${result.errors.join(", ")}`);
+          setError(`Imported ${result.imported} asset(s). Skipped rows:\n${result.errors.join("\n")}`);
         } else {
           setSuccess(`Successfully imported ${result.imported} assets`);
         }
@@ -167,7 +180,7 @@ function App() {
       });
       if (file) {
         await invoke("export_template", { filePath: file });
-        setSuccess("Template exported successfully");
+        setSuccess("Template saved");
       }
     } catch (e) {
       setError(String(e));
@@ -177,12 +190,12 @@ function App() {
   const handleExportReport = async () => {
     try {
       const file = await save({
-        defaultPath: `depreciation_report_${currentYear}.xlsx`,
+        defaultPath: `depreciation_report_${reportYear}.xlsx`,
         filters: [{ name: "Excel", extensions: ["xlsx"] }],
       });
       if (file) {
-        await invoke("export_depreciation_report", { filePath: file });
-        setSuccess("Report exported successfully");
+        await invoke("export_depreciation_report", { filePath: file, year: reportYear });
+        setSuccess("Report saved");
       }
     } catch (e) {
       setError(String(e));
@@ -194,23 +207,24 @@ function App() {
     try {
       if (editingAsset.id) {
         await invoke("update_asset", { asset: editingAsset });
-        setSuccess("Asset updated successfully");
-        // Refresh the selected asset if we're on the detail view
-        if (selectedAsset && selectedAsset.asset.id === editingAsset.id) {
-          const updated = await invoke<AssetWithSchedule>("get_asset", {
-            id: editingAsset.id,
-          });
-          setSelectedAsset(updated);
-        }
+        setSuccess("Asset updated");
+        await refreshSelected(editingAsset.id);
       } else {
         await invoke("create_asset", { asset: editingAsset });
-        setSuccess("Asset created successfully");
+        setSuccess("Asset created");
       }
       await loadData();
       setAssetFormOpen(false);
       setEditingAsset(null);
     } catch (e) {
       setError(String(e));
+    }
+  };
+
+  const refreshSelected = async (id: number) => {
+    if (selectedAsset && selectedAsset.asset.id === id) {
+      const updated = await invoke<AssetWithSchedule>("get_asset", { id });
+      setSelectedAsset(updated);
     }
   };
 
@@ -227,6 +241,84 @@ function App() {
     }
   };
 
+  const handleDispose = async (disposedDate: string, disposedValue: number | null) => {
+    if (!selectedAsset?.asset.id) return;
+    try {
+      await invoke("dispose_asset", {
+        id: selectedAsset.asset.id,
+        disposedDate,
+        disposedValue,
+      });
+      setSuccess("Asset marked as disposed");
+      await refreshSelected(selectedAsset.asset.id);
+      await loadData();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleReactivate = async () => {
+    if (!selectedAsset?.asset.id) return;
+    try {
+      await invoke("reactivate_asset", { id: selectedAsset.asset.id });
+      setSuccess("Asset reactivated");
+      await refreshSelected(selectedAsset.asset.id);
+      await loadData();
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleBackup = async () => {
+    try {
+      const date = new Date().toISOString().split("T")[0];
+      const file = await save({
+        defaultPath: `abacus-backup-${date}.db`,
+        filters: [{ name: "Abacus backup", extensions: ["db"] }],
+      });
+      if (file) {
+        await invoke("backup_database", { destPath: file });
+        setSuccess("Backup saved");
+      }
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleRestore = async () => {
+    try {
+      const file = await open({ filters: [{ name: "Abacus backup", extensions: ["db"] }] });
+      if (file) {
+        await invoke("restore_database", { srcPath: file });
+        setSuccess("Data restored from backup");
+        await loadData();
+        setSelectedAsset(null);
+        setView("dashboard");
+      }
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleRevealFolder = async () => {
+    try {
+      if (dbPath) await revealItemInDir(dbPath);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const handleThresholdChange = async (value: number) => {
+    try {
+      const next: AppSettings = { capitalization_threshold: value };
+      await invoke("set_settings", { settings: next });
+      setAppSettings(next);
+      setSuccess("Settings saved");
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   const navigateTo = useCallback((newView: View) => {
     setView(newView);
     if (newView !== "asset-detail") setSelectedAsset(null);
@@ -238,6 +330,7 @@ function App() {
     cost: 0,
     salvage_value: 0,
     useful_life_years: 5,
+    is_donated: false,
   });
 
   const handleAddAsset = useCallback(() => {
@@ -262,14 +355,6 @@ function App() {
       setEditingAsset({ ...editingAsset, [field]: value });
     }
   };
-
-  const handleScaleChange = useCallback((newScale: number) => {
-    setScale(newScale);
-  }, []);
-
-  const handleThemeChange = useCallback((newTheme: Theme) => {
-    setTheme(newTheme);
-  }, []);
 
   const handleFilterByCategory = useCallback((categoryName: string) => {
     setAssetFilters({ ...defaultAssetFilters, category: categoryName });
@@ -320,6 +405,8 @@ function App() {
             currentYear={currentYear}
             onEdit={handleEditAsset}
             onDelete={handleDeleteAsset}
+            onDispose={handleDispose}
+            onReactivate={handleReactivate}
             onBack={() => navigateTo("assets")}
           />
         ) : null;
@@ -327,7 +414,11 @@ function App() {
         return (
           <Reports
             annualSummary={annualSummary}
+            rollForward={rollForward}
+            selectedYear={reportYear}
+            availableYears={availableYears}
             currentYear={currentYear}
+            onYearChange={setReportYear}
             onExportReport={handleExportReport}
             onExportTemplate={handleExportTemplate}
           />
@@ -338,10 +429,16 @@ function App() {
         return (
           <Settings
             scale={scale}
-            onScaleChange={handleScaleChange}
+            onScaleChange={setScale}
             theme={theme}
-            onThemeChange={handleThemeChange}
+            onThemeChange={setTheme}
             onCategoriesChange={loadData}
+            dbPath={dbPath}
+            capitalizationThreshold={appSettings.capitalization_threshold}
+            onThresholdChange={handleThresholdChange}
+            onBackup={handleBackup}
+            onRestore={handleRestore}
+            onRevealFolder={handleRevealFolder}
           />
         );
       default:
@@ -361,11 +458,17 @@ function App() {
         onExportTemplate={handleExportTemplate}
         onAddAsset={handleAddAsset}
         theme={theme}
-        onThemeChange={handleThemeChange}
+        onThemeChange={setTheme}
       />
 
-      <main className={`flex-1 min-w-0 overflow-x-hidden ${view === "analysis" ? "overflow-hidden" : "overflow-y-auto"}`}>
-        <div className={`max-w-full ${view === "analysis" ? "p-4 h-full" : "p-6 lg:p-8"}`}>{renderView()}</div>
+      <main
+        className={`flex-1 min-w-0 overflow-x-hidden ${
+          view === "analysis" ? "overflow-hidden" : "overflow-y-auto"
+        }`}
+      >
+        <div className={`max-w-full ${view === "analysis" ? "p-4 h-full" : "p-6 lg:p-8"}`}>
+          {renderView()}
+        </div>
       </main>
 
       {/* Asset Form Dialog */}
@@ -377,17 +480,14 @@ function App() {
         }}
         asset={editingAsset}
         categories={categories}
+        capitalizationThreshold={appSettings.capitalization_threshold}
         onChange={updateAssetField}
         onSubmit={handleSaveAsset}
       />
 
       {/* Toast Notifications */}
-      {error && (
-        <Toast message={error} type="error" onClose={() => setError(null)} />
-      )}
-      {success && (
-        <Toast message={success} type="success" onClose={() => setSuccess(null)} />
-      )}
+      {error && <Toast message={error} type="error" onClose={() => setError(null)} />}
+      {success && <Toast message={success} type="success" onClose={() => setSuccess(null)} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Calculator, AlertCircle } from "lucide-react";
+import { Calculator, AlertCircle, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
@@ -31,26 +31,17 @@ interface AssetFormDialogProps {
   onOpenChange: (open: boolean) => void;
   asset: Asset | null;
   categories: Category[];
+  capitalizationThreshold?: number;
   onChange: <K extends keyof Asset>(field: K, value: Asset[K]) => void;
   onSubmit: () => void;
 }
-
-const propertyClasses = [
-  { value: "3", label: "3-year" },
-  { value: "5", label: "5-year" },
-  { value: "7", label: "7-year" },
-  { value: "10", label: "10-year" },
-  { value: "15", label: "15-year" },
-  { value: "20", label: "20-year" },
-  { value: "27.5", label: "27.5-year" },
-  { value: "39", label: "39-year" },
-];
 
 export function AssetFormDialog({
   open,
   onOpenChange,
   asset,
   categories,
+  capitalizationThreshold = 0,
   onChange,
   onSubmit,
 }: AssetFormDialogProps) {
@@ -68,6 +59,9 @@ export function AssetFormDialog({
     asset.cost > 0 && asset.useful_life_years > 0
       ? (asset.cost - asset.salvage_value) / asset.useful_life_years
       : 0;
+
+  const belowThreshold =
+    capitalizationThreshold > 0 && asset.cost > 0 && asset.cost < capitalizationThreshold;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,26 +156,18 @@ export function AssetFormDialog({
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="property_class">Property Class</Label>
-                <Select
-                  value={asset.property_class || "none"}
-                  onValueChange={(value) =>
-                    handleChange("property_class", value === "none" ? undefined : value)
-                  }
-                >
-                  <SelectTrigger className={inputErrorClass("property_class")}>
-                    <SelectValue placeholder="Select class" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none">Select...</SelectItem>
-                    {propertyClasses.map((cls) => (
-                      <SelectItem key={cls.value} value={cls.value}>
-                        {cls.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldError error={errors.property_class} />
+                <Label>Donated / In-Kind</Label>
+                <label className="flex h-10 items-center gap-3 rounded-lg border border-input bg-background px-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={asset.is_donated}
+                    onChange={(e) => handleChange("is_donated", e.target.checked)}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  <span className="text-sm text-muted-foreground">
+                    Recorded at fair value at receipt
+                  </span>
+                </label>
               </div>
             </div>
 
@@ -195,6 +181,7 @@ export function AssetFormDialog({
                   id="cost"
                   step={0.01}
                   min={0}
+                  prefix="$"
                   value={asset.cost}
                   onChange={(value) => handleChange("cost", value ?? 0)}
                   className={inputErrorClass("cost")}
@@ -208,6 +195,7 @@ export function AssetFormDialog({
                   id="salvage"
                   step={0.01}
                   min={0}
+                  prefix="$"
                   value={asset.salvage_value}
                   onChange={(value) => handleChange("salvage_value", value ?? 0)}
                   className={inputErrorClass("salvage_value")}
@@ -230,6 +218,17 @@ export function AssetFormDialog({
                 <FieldError error={errors.useful_life_years} />
               </div>
             </div>
+
+            {belowThreshold && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-sm text-amber-700 dark:text-amber-400">
+                <Info className="h-4 w-4 mt-0.5 shrink-0" />
+                <span>
+                  This cost is below your capitalization threshold of{" "}
+                  {formatCurrency(capitalizationThreshold)}. Items under the threshold are
+                  usually expensed in the year of purchase rather than depreciated.
+                </span>
+              </div>
+            )}
 
             {/* Status */}
             <div className="space-y-4">
@@ -282,6 +281,7 @@ export function AssetFormDialog({
                         id="disposed_value"
                         step={0.01}
                         min={0}
+                        prefix="$"
                         allowEmpty
                         value={asset.disposed_value ?? ""}
                         onChange={(value) => handleChange("disposed_value", value)}
@@ -340,6 +340,9 @@ export function AssetFormDialog({
                     <div className="text-xl font-bold text-primary">
                       {formatCurrency(annualDepreciation)}
                     </div>
+                    <div className="text-xs text-muted-foreground">
+                      A full year is recorded in the year placed in service.
+                    </div>
                   </div>
                 </div>
               </div>
@@ -350,9 +353,7 @@ export function AssetFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit">
-              {isEditing ? "Save Changes" : "Add Asset"}
-            </Button>
+            <Button type="submit">{isEditing ? "Save Changes" : "Add Asset"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

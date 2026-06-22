@@ -15,7 +15,14 @@ export function formatCurrency(value: number): string {
 }
 
 export function formatDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString("en-US", {
+  // Parse YYYY-MM-DD as a LOCAL date. `new Date("2026-01-01")` is parsed as UTC
+  // midnight and renders as the previous day in negative-UTC time zones, so we
+  // build the date from its components instead.
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateString);
+  const date = m
+    ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    : new Date(dateString);
+  return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",

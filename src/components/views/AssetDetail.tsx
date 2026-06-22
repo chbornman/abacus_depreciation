@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, Pencil, Trash2, PackageX, RotateCcw, Gift } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import {
   DialogTitle,
   DialogClose,
 } from "@/components/ui/dialog";
+import { DisposeDialog } from "@/components/DisposeDialog";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { AssetWithSchedule } from "@/types";
 
@@ -29,6 +30,8 @@ interface AssetDetailProps {
   currentYear: number;
   onEdit: () => void;
   onDelete: () => void;
+  onDispose: (disposedDate: string, disposedValue: number | null) => void;
+  onReactivate: () => void;
   onBack: () => void;
 }
 
@@ -37,11 +40,15 @@ export function AssetDetail({
   currentYear,
   onEdit,
   onDelete,
+  onDispose,
+  onReactivate,
   onBack,
 }: AssetDetailProps) {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [showDisposeDialog, setShowDisposeDialog] = useState(false);
 
   const { asset: assetData, schedule, category_name } = asset;
+  const isDisposed = !!assetData.disposed_date;
 
   const detailItems = [
     { label: "Category", value: category_name || "None" },
@@ -49,8 +56,26 @@ export function AssetDetail({
     { label: "Cost", value: formatCurrency(assetData.cost) },
     { label: "Salvage Value", value: formatCurrency(assetData.salvage_value) },
     { label: "Useful Life", value: `${assetData.useful_life_years} years` },
-    { label: "Property Class", value: assetData.property_class || "—" },
+    { label: "Acquired", value: assetData.is_donated ? "Donated (fair value)" : "Purchased" },
   ];
+
+  // Net book value at the end of a chosen year, derived from the schedule so it
+  // matches the backend exactly. Used to preview gain/loss while disposing.
+  const bookValueAtYearEnd = (year: number): number => {
+    let bv = assetData.cost;
+    for (const entry of schedule) {
+      if (entry.year <= year) bv = entry.ending_book_value;
+      else break;
+    }
+    return bv;
+  };
+
+  const bookValueAtDisposal = (dateStr: string): number => {
+    const m = /^(\d{4})/.exec(dateStr);
+    if (!m) return assetData.cost;
+    // No depreciation in the disposal year → book value = end of prior year.
+    return bookValueAtYearEnd(Number(m[1]) - 1);
+  };
 
   const handleDeleteConfirm = () => {
     onDelete();
@@ -70,13 +95,30 @@ export function AssetDetail({
           </button>
           <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
           <span className="font-medium truncate">{assetData.name}</span>
-          {assetData.disposed_date && (
+          {assetData.is_donated && (
+            <Badge variant="secondary" className="ml-2 shrink-0 gap-1">
+              <Gift className="h-3 w-3" /> Donated
+            </Badge>
+          )}
+          {isDisposed && (
             <Badge variant="destructive" className="ml-2 shrink-0">Disposed</Badge>
           )}
         </div>
 
         {/* All Action Buttons */}
         <div className="flex items-center gap-2 flex-wrap shrink-0">
+          {isDisposed ? (
+            <Button variant="outline" onClick={onReactivate} className="gap-2">
+              <RotateCcw className="h-4 w-4" />
+              Reactivate
+            </Button>
+          ) : (
+            <Button variant="outline" onClick={() => setShowDisposeDialog(true)} className="gap-2">
+              <PackageX className="h-4 w-4" />
+              Mark as Disposed
+            </Button>
+          )}
+
           <Button variant="outline" onClick={onEdit} className="gap-2">
             <Pencil className="h-4 w-4" />
             Edit
@@ -102,9 +144,7 @@ export function AssetDetail({
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {detailItems.map((item) => (
               <div key={item.label} className="space-y-1">
-                <div className="text-sm text-muted-foreground">
-                  {item.label}
-                </div>
+                <div className="text-sm text-muted-foreground">{item.label}</div>
                 <div className="font-medium">{item.value}</div>
               </div>
             ))}
@@ -116,17 +156,13 @@ export function AssetDetail({
               <div className="grid gap-4 md:grid-cols-2">
                 {assetData.description && (
                   <div className="space-y-1">
-                    <div className="text-sm text-muted-foreground">
-                      Description
-                    </div>
+                    <div className="text-sm text-muted-foreground">Description</div>
                     <div>{assetData.description}</div>
                   </div>
                 )}
                 {assetData.notes && (
                   <div className="space-y-1">
-                    <div className="text-sm text-muted-foreground">
-                      Notes
-                    </div>
+                    <div className="text-sm text-muted-foreground">Notes</div>
                     <div>{assetData.notes}</div>
                   </div>
                 )}
@@ -134,68 +170,46 @@ export function AssetDetail({
             </>
           )}
 
-          {assetData.disposed_date && (
+          {isDisposed && (
             <>
               <Separator className="my-6" />
-              {(() => {
-                // Calculate book value at disposal and gain/loss
-                const disposalYear = new Date(assetData.disposed_date).getFullYear();
-                const scheduleAtDisposal = schedule.find(s => s.year === disposalYear);
-                const lastScheduleEntry = schedule[schedule.length - 1];
-
-                // Use the beginning book value of disposal year (value before that year's depreciation)
-                // or ending value of last schedule year if disposed after schedule ends
-                const bookValueAtDisposal = scheduleAtDisposal
-                  ? scheduleAtDisposal.beginning_book_value
-                  : lastScheduleEntry?.ending_book_value ?? assetData.salvage_value;
-
-                const disposedValue = assetData.disposed_value ?? 0;
-                const gainLoss = disposedValue - bookValueAtDisposal;
-                const hasGainLoss = assetData.disposed_value != null;
-
-                return (
-                  <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    <div className="space-y-1">
-                      <div className="text-sm text-muted-foreground">
-                        Disposed Date
-                      </div>
-                      <div className="font-medium">{formatDate(assetData.disposed_date)}</div>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="text-sm text-muted-foreground">
-                        Book Value at Disposal
-                      </div>
-                      <div className="font-medium font-mono">
-                        {formatCurrency(bookValueAtDisposal)}
-                      </div>
-                    </div>
-                    <div className="space-y-1">
-                      <div className="text-sm text-muted-foreground">
-                        Sale Price
-                      </div>
-                      <div className="font-medium font-mono">
-                        {assetData.disposed_value != null
-                          ? formatCurrency(assetData.disposed_value)
-                          : "—"}
-                      </div>
-                    </div>
-                    {hasGainLoss && (
-                      <div className="space-y-1">
-                        <div className="text-sm text-muted-foreground">
-                          {gainLoss >= 0 ? "Gain on Sale" : "Loss on Sale"}
-                        </div>
-                        <div className={`font-medium font-mono ${
-                          gainLoss >= 0
-                            ? "text-green-600 dark:text-green-400"
-                            : "text-red-600 dark:text-red-400"
-                        }`}>
-                          {gainLoss >= 0 ? "+" : ""}{formatCurrency(gainLoss)}
-                        </div>
-                      </div>
-                    )}
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-1">
+                  <div className="text-sm text-muted-foreground">Disposed Date</div>
+                  <div className="font-medium">{formatDate(assetData.disposed_date!)}</div>
+                </div>
+                <div className="space-y-1">
+                  <div className="text-sm text-muted-foreground">Book Value at Disposal</div>
+                  <div className="font-medium font-mono">
+                    {formatCurrency(asset.book_value_at_disposal ?? 0)}
                   </div>
-                );
-              })()}
+                </div>
+                <div className="space-y-1">
+                  <div className="text-sm text-muted-foreground">Sale Price</div>
+                  <div className="font-medium font-mono">
+                    {assetData.disposed_value != null
+                      ? formatCurrency(assetData.disposed_value)
+                      : "—"}
+                  </div>
+                </div>
+                {asset.gain_loss != null && (
+                  <div className="space-y-1">
+                    <div className="text-sm text-muted-foreground">
+                      {asset.gain_loss >= 0 ? "Gain on Sale" : "Loss on Sale"}
+                    </div>
+                    <div
+                      className={`font-medium font-mono ${
+                        asset.gain_loss >= 0
+                          ? "text-green-600 dark:text-green-400"
+                          : "text-red-600 dark:text-red-400"
+                      }`}
+                    >
+                      {asset.gain_loss >= 0 ? "+" : ""}
+                      {formatCurrency(asset.gain_loss)}
+                    </div>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </CardContent>
@@ -207,49 +221,65 @@ export function AssetDetail({
           <CardTitle>Depreciation Schedule</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Year</TableHead>
-                <TableHead className="text-right">Beginning Value</TableHead>
-                <TableHead className="text-right">Depreciation</TableHead>
-                <TableHead className="text-right">Accumulated</TableHead>
-                <TableHead className="text-right">Ending Value</TableHead>
-                <TableHead></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {schedule.map((entry) => (
-                <TableRow
-                  key={entry.year}
-                  className={
-                    entry.year === currentYear ? "bg-primary/5" : ""
-                  }
-                >
-                  <TableCell className="font-medium">{entry.year}</TableCell>
-                  <TableCell className="text-right font-mono">
-                    {formatCurrency(entry.beginning_book_value)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {formatCurrency(entry.depreciation_expense)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {formatCurrency(entry.accumulated_depreciation)}
-                  </TableCell>
-                  <TableCell className="text-right font-mono">
-                    {formatCurrency(entry.ending_book_value)}
-                  </TableCell>
-                  <TableCell>
-                    {entry.year === currentYear && (
-                      <Badge variant="default">Current</Badge>
-                    )}
-                  </TableCell>
+          {schedule.length === 0 ? (
+            <p className="px-6 py-8 text-sm text-muted-foreground">
+              No depreciation recorded{" "}
+              {isDisposed ? "(disposed in its first year)." : "."}
+            </p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Year</TableHead>
+                  <TableHead className="text-right">Beginning Value</TableHead>
+                  <TableHead className="text-right">Depreciation</TableHead>
+                  <TableHead className="text-right">Accumulated</TableHead>
+                  <TableHead className="text-right">Ending Value</TableHead>
+                  <TableHead></TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {schedule.map((entry) => (
+                  <TableRow
+                    key={entry.year}
+                    className={entry.year === currentYear ? "bg-primary/5" : ""}
+                  >
+                    <TableCell className="font-medium">{entry.year}</TableCell>
+                    <TableCell className="text-right font-mono">
+                      {formatCurrency(entry.beginning_book_value)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {formatCurrency(entry.depreciation_expense)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {formatCurrency(entry.accumulated_depreciation)}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      {formatCurrency(entry.ending_book_value)}
+                    </TableCell>
+                    <TableCell>
+                      {entry.year === currentYear && <Badge variant="default">Current</Badge>}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </CardContent>
       </Card>
+
+      {/* Dispose Dialog */}
+      <DisposeDialog
+        open={showDisposeDialog}
+        assetName={assetData.name}
+        datePlacedInService={assetData.date_placed_in_service}
+        bookValueAtDisposal={bookValueAtDisposal}
+        onClose={() => setShowDisposeDialog(false)}
+        onConfirm={(date, value) => {
+          onDispose(date, value);
+          setShowDisposeDialog(false);
+        }}
+      />
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
@@ -261,15 +291,14 @@ export function AssetDetail({
               </div>
               <div>
                 <DialogTitle>Delete Asset</DialogTitle>
-                <DialogDescription>
-                  This action cannot be undone
-                </DialogDescription>
+                <DialogDescription>This action cannot be undone</DialogDescription>
               </div>
             </div>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Are you sure you want to delete "{assetData.name}"? This will permanently
-            remove the asset and all associated depreciation records.
+            Are you sure you want to delete "{assetData.name}"? This will permanently remove the
+            asset and all associated depreciation records. To stop depreciation while keeping the
+            record, use "Mark as Disposed" instead.
           </p>
           <DialogFooter>
             <DialogClose asChild>

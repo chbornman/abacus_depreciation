@@ -207,7 +207,9 @@ export function CategoryPieChart({ assets, onCategoryClick, compact }: CategoryP
                   paddingAngle={2}
                   dataKey="value"
                   style={{ cursor: onCategoryClick ? "pointer" : "default" }}
-                  onClick={(data) => handleCategoryClick(data.name)}
+                  onClick={(data: { name?: string } | undefined) => {
+                    if (data?.name) handleCategoryClick(data.name);
+                  }}
                   isAnimationActive={false}
                 >
                   {categoryData.map((_, index) => (

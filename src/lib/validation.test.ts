@@ -19,7 +19,7 @@ function validAsset(): Asset {
     cost: 1000,
     salvage_value: 100,
     useful_life_years: 5,
-    property_class: "5",
+    is_donated: false,
     notes: "Some notes",
   };
 }
@@ -29,7 +29,6 @@ function validCategory(): Category {
   return {
     name: "Equipment",
     default_useful_life: 5,
-    default_property_class: "5",
   };
 }
 
@@ -218,38 +217,47 @@ describe("AssetSchema", () => {
       const result = AssetSchema.safeParse(asset);
       expect(result.success).toBe(true);
     });
+
+    test("accepts the maximum (100)", () => {
+      const asset = { ...validAsset(), useful_life_years: 100 };
+      const result = AssetSchema.safeParse(asset);
+      expect(result.success).toBe(true);
+    });
+
+    test("rejects over 100", () => {
+      const asset = { ...validAsset(), useful_life_years: 101 };
+      const result = AssetSchema.safeParse(asset);
+      expect(result.success).toBe(false);
+    });
   });
 
-  describe("property_class", () => {
-    const validClasses = ["3", "5", "7", "10", "15", "20", "27.5", "39"];
-
-    test.each(validClasses)("accepts valid class: %s", (cls) => {
-      const asset = { ...validAsset(), property_class: cls };
+  describe("is_donated", () => {
+    test("accepts donated assets", () => {
+      const asset = { ...validAsset(), is_donated: true };
       const result = AssetSchema.safeParse(asset);
       expect(result.success).toBe(true);
     });
 
-    test("rejects invalid class", () => {
-      const asset = { ...validAsset(), property_class: "6" };
-      const result = AssetSchema.safeParse(asset);
-      expect(result.success).toBe(false);
-    });
-
-    test("rejects text property class", () => {
-      const asset = { ...validAsset(), property_class: "invalid" };
-      const result = AssetSchema.safeParse(asset);
-      expect(result.success).toBe(false);
-    });
-
-    test("accepts null property_class", () => {
-      const asset = { ...validAsset(), property_class: null };
-      const result = AssetSchema.safeParse(asset);
-      expect(result.success).toBe(true);
-    });
-
-    test("accepts undefined property_class", () => {
+    test("defaults to false when omitted", () => {
       const asset = { ...validAsset() };
-      delete (asset as Partial<Asset>).property_class;
+      delete (asset as Partial<Asset>).is_donated;
+      const result = AssetSchema.safeParse(asset);
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.is_donated).toBe(false);
+      }
+    });
+  });
+
+  describe("strict dates", () => {
+    test("rejects an impossible day (2024-02-30)", () => {
+      const asset = { ...validAsset(), date_placed_in_service: "2024-02-30" };
+      const result = AssetSchema.safeParse(asset);
+      expect(result.success).toBe(false);
+    });
+
+    test("accepts a leap day (2024-02-29)", () => {
+      const asset = { ...validAsset(), date_placed_in_service: "2024-02-29" };
       const result = AssetSchema.safeParse(asset);
       expect(result.success).toBe(true);
     });
@@ -336,6 +344,15 @@ describe("AssetSchema", () => {
       const asset = { ...validAsset(), disposed_date: null };
       const result = AssetSchema.safeParse(asset);
       expect(result.success).toBe(true);
+    });
+
+    test("rejects disposed_value without a disposed_date", () => {
+      const asset = { ...validAsset(), disposed_date: null, disposed_value: 500 };
+      const result = AssetSchema.safeParse(asset);
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues.some((i) => i.path.includes("disposed_value"))).toBe(true);
+      }
     });
   });
 
@@ -468,23 +485,10 @@ describe("CategorySchema", () => {
     expect(result.success).toBe(true);
   });
 
-  test("rejects invalid property_class", () => {
-    const category = { ...validCategory(), default_property_class: "invalid" };
+  test("rejects default_useful_life over 100", () => {
+    const category = { ...validCategory(), default_useful_life: 101 };
     const result = CategorySchema.safeParse(category);
     expect(result.success).toBe(false);
-  });
-
-  const validClasses = ["3", "5", "7", "10", "15", "20", "27.5", "39"];
-  test.each(validClasses)("accepts valid property class: %s", (cls) => {
-    const category = { ...validCategory(), default_property_class: cls };
-    const result = CategorySchema.safeParse(category);
-    expect(result.success).toBe(true);
-  });
-
-  test("accepts null default_property_class", () => {
-    const category = { ...validCategory(), default_property_class: null };
-    const result = CategorySchema.safeParse(category);
-    expect(result.success).toBe(true);
   });
 
   test("trims whitespace from name", () => {
